@@ -1,0 +1,50 @@
+
+name: Terraform Local Deploy
+
+on:
+  push:
+    branches:
+      - lab4
+      - main
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-local-state
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    name: Terraform on Local Runner
+    runs-on: [self-hosted, Windows, X64]
+
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform -chdir=infra init -reconfigure -backend-config="path=C:/terraform-state/ai381-lab4.tfstate"
+
+      - name: Terraform Format
+        run: terraform -chdir=infra fmt -check -recursive
+
+      - name: Terraform Validate
+        run: terraform -chdir=infra validate
+
+      - name: Terraform Plan
+        run: terraform -chdir=infra plan -out=tfplan
+
+      - name: Terraform Apply
+        if: github.ref == 'refs/heads/main'
+        run: terraform -chdir=infra apply -auto-approve tfplan
