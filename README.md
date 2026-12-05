@@ -1,41 +1,173 @@
-# AI381 Lab 3 starter · a working Lab 2 service
+# AI381 – Machine Learning Operations
+## Lab 3 & Lab 4 · JUST · Fall 2026/27
 
-Dr. Tariq Al-Omari · AI381 Machine Learning Operations · JUST · Fall 2026/27
+**Instructor:** Dr. Tariq Al-Omari
 
-Use this only if your own Lab 2 repository is not working. It is a complete Lab 2 solution for the churn
-model: a FastAPI service with `/health` and `/predict`, tests, a multi-stage non-root Dockerfile and a
-GitHub Actions workflow that tests, builds, scans and publishes the image to GHCR by commit SHA.
-The full Lab 3 instructions, checkpoints and rubric are on e-learning. If you use this starter, say so in your video.
+---
 
-## Run it
+# Lab 3 – Production-Grade ML Service
+
+This project extends the Lab 2 machine learning service with experiment tracking, model evaluation, promotion gates, containerization, and automated deployment workflows.
+
+### Features
+
+- FastAPI service with `/health` and `/predict` endpoints.
+- Automated testing using Pytest.
+- Docker-based application deployment.
+- MLflow experiment tracking and model registry.
+- Model comparison and promotion gate.
+- GitHub Actions workflows for CI/CD.
+- Model lineage from image tag to commit SHA and MLflow run ID.
+
+### Main Components
+
+| File | Description |
+|---|---|
+| `docker-compose.mlflow.yml` | Runs the MLflow tracking server |
+| `src/train/train_mlflow.py` | Trains and tracks candidate models |
+| `scripts/promote.py` | Evaluates whether a model can be promoted |
+| `.github/workflows/train.yml` | Automates training and promotion checks |
+| `docker-compose.deploy.yml` | Runs the local deployment |
+| `MODEL_SELECTION.md` | Documents model selection decisions |
+
+### Run the Service
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python -m venv .venv
 pip install -r requirements-dev.txt
-python -m src.train.train        # trains the model into models/
-pytest -q                        # all tests should pass
+python -m src.train.train
+pytest -q
 uvicorn src.app.main:app --port 8000
-curl -s localhost:8000/health
-docker build -t churn-api:local . && docker run --rm -p 8000:8000 churn-api:local
 ```
 
-## What Lab 3 adds (your work)
-- MLflow in Docker Compose; log params, metrics, a data hash, the signature and the model
-- Three candidate models compared per slice, latency and size; `MODEL_SELECTION.md`
-- The `@champion` alias and a training workflow with a promotion gate
-- Deploying the champion image: to Azure Container Apps with OIDC (optional), or on your own laptop with Docker Compose, with a smoke test either way
-- Lineage: image tag → commit SHA → MLflow run ID
+---
 
-## Files that help you (read their comments first)
-| File | What it is |
+# Lab 4 – Infrastructure as Code with Terraform
+
+## Overview
+
+Lab 4 extends the Lab 3 deployment by managing infrastructure using Terraform.
+
+For this implementation, a local infrastructure approach was used instead of Azure, with Docker as the infrastructure provider.
+
+The infrastructure is defined as code, allowing it to be created, inspected, updated, and destroyed through Terraform commands.
+
+## Technologies Used
+
+- Terraform
+- Docker Desktop
+- Docker Provider (`kreuzwerker/docker`)
+- GitHub Actions
+- GitHub Self-hosted Runner
+- Git and GitHub Pull Requests
+
+## Infrastructure Resources
+
+Terraform manages the following Docker resources:
+
+| Resource | Description |
 |---|---|
-| `docker-compose.mlflow.yml` | The MLflow server. `docker compose -f docker-compose.mlflow.yml up -d --wait`, then open http://localhost:5000 |
-| `src/train/train_mlflow.py` | Trains the candidates and logs every run. Your work is marked `TODO` |
-| `scripts/promote.py` | The promotion gate. Exit code 1 means a model was blocked. Your thresholds are marked `TODO` |
-| `.github/workflows/train.yml` | Runs the training and the gate on every pull request |
-| `docker-compose.deploy.yml` and `scripts/smoke_test.sh` | The local deployment and the smoke test (works for Azure too) |
-| `.github/workflows/deploy-azure.yml.example` | The Azure option, switched off until you rename it |
-| `MODEL_SELECTION.md` | The template for your decision |
+| Docker Image | Pulls the Lab 3 API image from GHCR |
+| Docker Network | Creates a dedicated network for the application |
+| Docker Container | Runs the API service and exposes it on port `8001` |
 
-Requirements note: `requirements-dev.txt` adds `mlflow`. Run `pip install -r requirements-dev.txt` again after you update the starter.
+**Application URL:** `http://localhost:8001`
 
-The data files (`data/churn_v1.csv`, `data/churn_v2.csv`) are the same as in the Lab 1 starter kit.
+**Health Endpoint:** `http://localhost:8001/health`
+
+## Terraform Configuration
+
+The Terraform configuration is stored in the `infra/` directory.
+
+| File | Description |
+|---|---|
+| `main.tf` | Defines the Docker image, network, and container |
+| `versions.tf` | Defines Terraform requirements, Docker provider, and local backend |
+| `variables.tf` | Defines infrastructure variables |
+| `outputs.tf` | Displays useful deployment outputs |
+| `terraform.tfvars.example` | Example Terraform variable values |
+| `backend.hcl.example` | Example backend configuration |
+
+## Terraform Commands
+
+The following commands were used to manage the infrastructure:
+
+```powershell
+terraform init
+terraform fmt -check -recursive
+terraform validate
+terraform plan
+terraform apply
+terraform state list
+terraform destroy
+```
+
+Terraform state is stored locally at:
+
+```text
+C:\terraform-state\ai381-lab4.tfstate
+```
+
+This provides persistent state management across Terraform executions.
+
+## Infrastructure Verification
+
+The deployment was verified through the following checks:
+
+- Confirmed that Terraform created the Docker image, network, and container.
+- Accessed the API through `http://localhost:8001`.
+- Verified the `/health` endpoint returned a successful response.
+- Tested infrastructure drift by stopping the managed container manually and checking that Terraform detected the difference.
+- Used `terraform apply` to restore the infrastructure.
+- Tested destroying and rebuilding the Terraform-managed resources without affecting the existing Lab 3 services.
+
+## GitHub Actions Automation
+
+Two GitHub Actions workflows were configured.
+
+### 1. Terraform CI
+
+Workflow: `.github/workflows/terraform.yml`
+
+Runs on pushes to the `lab4` branch and pull requests targeting `main`.
+
+It performs:
+
+- Terraform formatting checks.
+- Terraform initialization.
+- Terraform validation.
+- Infrastructure security scanning using Trivy.
+
+### 2. Terraform Local Deploy
+
+Workflow: `.github/workflows/terraform-deploy.yml`
+
+Uses a GitHub self-hosted runner on the local Windows machine.
+
+It performs:
+
+1. Repository checkout.
+2. Terraform initialization using the persistent local state file.
+3. Terraform formatting checks.
+4. Terraform validation.
+5. Terraform plan.
+6. Terraform apply automatically when changes are pushed to `main`.
+
+The deployment workflow uses a self-hosted Windows runner with Docker Desktop running locally.
+
+## Pull Request and Deployment
+
+The Lab 4 changes were submitted through a pull request from `lab4` to `main`.
+
+The GitHub Actions checks completed successfully, and the pull request was merged.
+
+The Terraform Local Deploy workflow then executed successfully on `main`.
+
+---
+
+## Final Result
+
+Lab 4 successfully demonstrated local Infrastructure as Code using Terraform, Docker, and GitHub Actions.
+
+The infrastructure can be recreated, inspected, repaired, and destroyed using Terraform, while the existing Lab 3 ML service remains available.
+
